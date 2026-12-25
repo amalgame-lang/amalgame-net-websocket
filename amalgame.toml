@@ -1,9 +1,9 @@
 # Package manifest — amalgame-net-websocket
 #
-# RFC 6455 WebSocket client. Text frames over plain TCP (ws://),
-# Sec-WebSocket-Accept SHA-1+Base64 computed in-process — no
-# OpenSSL dependency. wss:// / TLS is deferred to v0.2 once a
-# real consumer needs it.
+# RFC 6455 WebSocket client. Text frames over TCP (ws://) or TLS
+# (wss://, through amalgame-tls since v0.2.0), subprotocol offer,
+# extra handshake headers (Basic auth), receive with a timeout.
+# Sec-WebSocket-Accept SHA-1+Base64 computed in-process.
 #
 # Originally shipped in amc's bundled `runtime/Amalgame_WebSocket.h`;
 # extracted into this external package as part of the v0.7.8
@@ -12,18 +12,23 @@
 # Installation:
 #
 #   amc package add net-websocket                  # via curated index
-#   amc package add github.com/amalgame-lang/amalgame-net-websocket@v0.1.0
+#   amc package add github.com/amalgame-lang/amalgame-net-websocket@v0.2.0
 
 [package]
 name              = "amalgame-net-websocket"
-version           = "0.1.0"
+version           = "0.2.0"
 license           = "Apache-2.0"
-description       = "RFC 6455 WebSocket client: text frames, plain TCP, in-process SHA-1 + Base64."
+description       = "v0.2.0: wss:// (amalgame-tls: CA file, host name checked, optional client certificate), subprotocols offered and the server's choice checked (WebSocket.Subprotocol), extra handshake headers and WebSocket.BasicAuthHeader, the HTTP status of a refused handshake (WebSocket.LastStatus), WebSocket.ConnectUrl, ReceiveTextTimeout / TimedOut, CloseWithCode; a received PING is answered. Additive: WebSocket.Connect, SendText, ReceiveText, Close and the AmalgameWebSocket struct are unchanged. v0.1.0: RFC 6455 WebSocket client: text frames, plain TCP, in-process SHA-1 + Base64."
 authors           = ["Bastien Mouget"]
-required-amalgame = ">=0.7.7"
+required-amalgame = ">=0.8.39"
 schema-version    = 1
+
+# wss:// uses amalgame-tls (OpenSSL), which pulls amalgame-crypto.
+[dependencies]
+amalgame-tls = ">=0.3.7"
 
 [stdlib]
 class     = "WebSocket"
 header    = "runtime/Amalgame_WebSocket.h"
 namespace = "Amalgame.Net.WebSocket"
+libs      = ["ssl", "crypto"]

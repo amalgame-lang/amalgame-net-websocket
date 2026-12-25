@@ -15,7 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        amc-tag: [v0.7.7]
+        # v0.2.0 builds through `amc build` with a package cache
+        # (amalgame-tls + amalgame-crypto), which needs amc 0.9.x.
+        amc-tag: [v0.9.5]
     steps:
       - name: Checkout package
         uses: actions/checkout@v4
@@ -23,7 +25,28 @@ jobs:
       - name: Install system deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libgc-dev libcurl4-openssl-dev
+          sudo apt-get install -y libgc-dev libssl-dev openssl python3
+
+      # v0.2.0: wss:// uses amalgame-tls, which needs amalgame-crypto.
+      # The pins match the [dependencies] entry in amalgame.toml.
+      - name: Checkout amalgame-tls (dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: amalgame-lang/amalgame-tls
+          ref: v0.3.7
+          path: amalgame-tls-sibling
+      - name: Checkout amalgame-crypto (dependency of amalgame-tls)
+        uses: actions/checkout@v4
+        with:
+          repository: amalgame-lang/amalgame-crypto
+          ref: v0.9.0
+          path: amalgame-crypto-sibling
+      - name: Stage dependencies at sibling paths
+        run: |
+          mkdir -p ../amalgame-tls ../amalgame-crypto
+          cp -r amalgame-tls-sibling/* ../amalgame-tls/
+          cp -r amalgame-crypto-sibling/* ../amalgame-crypto/
+          rm -rf amalgame-tls-sibling amalgame-crypto-sibling
 
       - name: Download amc ${{ matrix.amc-tag }}
         run: |
@@ -34,8 +57,7 @@ jobs:
             "https://github.com/amalgame-lang/Amalgame/releases/download/${TAG}/amc-${VERSION}-linux-x86_64.tar.gz"
           mkdir -p $RUNNER_TEMP/amc-install
           tar -xzf amc.tar.gz -C $RUNNER_TEMP/amc-install --strip-components=1
-          echo "AMC=$RUNNER_TEMP/amc-install/amc" >> $GITHUB_ENV
-          echo "AMC_RUNTIME=$RUNNER_TEMP/amc-install/runtime" >> $GITHUB_ENV
+          echo "AMC=$RUNNER_TEMP/amc-install/bin/amc" >> $GITHUB_ENV
 
       - name: Verify amc
         run: $AMC --version
