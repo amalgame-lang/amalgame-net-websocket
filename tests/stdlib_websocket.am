@@ -6,6 +6,8 @@
 // using Python's `websockets` module is run separately when the
 // host has it.
 
+import Amalgame.Net.WebSocket
+
 namespace Tests
 
 public class Program {

@@ -1,0 +1,87 @@
+// v0.2.0 client features against tests/ws_server.py:
+// subprotocols, extra headers / Basic auth, LastStatus, receive with a
+// timeout, PING answered, wss:// with CA + host check + client cert,
+// ConnectUrl, CloseWithCode.
+//
+//   client_ex_test <ws-port> <wss-port> <ca.pem> <client.pem> <client.key>
+import Amalgame.Net.WebSocket
+
+namespace Tests
+
+public class Program {
+    public static void Check(bool ok, string label) {
+        if (ok) { Console.WriteLine("[PASS] " + label) } else { Console.WriteLine("[FAIL] " + label) }
+    }
+
+    public static void Main(string[] args) {
+        let port: int = String_ToInt(Args_Get(1))
+        let tport: int = String_ToInt(Args_Get(2))
+        let ca: string = Args_Get(3)
+        let cert: string = Args_Get(4)
+        let key: string = Args_Get(5)
+
+        // ── subprotocol offer: the server picks ocpp1.6 among ours ──
+        let ws = WebSocket.ConnectEx("127.0.0.1", port, "/ocpp/CP1", "ocpp2.0.1,ocpp1.6", "")
+        Program.Check(ws != null && WebSocket.Subprotocol(ws) == "ocpp1.6", "subprotocol negotiated")
+        Program.Check(WebSocket.LastStatus() == 101, "LastStatus 101")
+        WebSocket.SendText(ws, "info")
+        Program.Check(WebSocket.ReceiveText(ws) == "ocpp1.6|/ocpp/CP1|", "server saw path + protocol")
+
+        // ── receive timeout, then a message ──
+        let t0: string = WebSocket.ReceiveTextTimeout(ws, 200)
+        Program.Check(t0 == "" && WebSocket.TimedOut(ws) && WebSocket.IsConnected(ws), "ReceiveTextTimeout times out")
+        WebSocket.SendText(ws, "ping-me")
+        let t1: string = WebSocket.ReceiveTextTimeout(ws, 2000)
+        Program.Check(t1 == "after-ping" && !WebSocket.TimedOut(ws), "PING answered, next message received")
+        WebSocket.CloseWithCode(ws, 4000, "bye")
+        Program.Check(!WebSocket.IsConnected(ws), "CloseWithCode")
+
+        // ── Basic auth ──
+        let auth: string = WebSocket.BasicAuthHeader("CP2", "pw")
+        Program.Check(auth == "Authorization: Basic Q1AyOnB3\r\n", "BasicAuthHeader")
+        let ok = WebSocket.ConnectEx("127.0.0.1", port, "/auth/CP2", "ocpp1.6", auth)
+        Program.Check(ok != null, "Basic auth accepted")
+        if (ok != null) { WebSocket.Close(ok) }
+        let bad = WebSocket.ConnectEx("127.0.0.1", port, "/auth/CP2", "ocpp1.6",
+                                      WebSocket.BasicAuthHeader("CP2", "wrong"))
+        Program.Check(bad == null && WebSocket.LastStatus() == 401, "bad password -> null + LastStatus 401")
+
+        // ── server answers a subprotocol we did not offer ──
+        let bogus = WebSocket.ConnectEx("127.0.0.1", port, "/bogus", "ocpp1.6", "")
+        Program.Check(bogus == null, "unoffered subprotocol fails the connection")
+
+        // ── ConnectUrl ──
+        let u = WebSocket.ConnectUrl("ws://127.0.0.1:" + String_FromInt(port) + "/x?y=1", "ocpp2.0.1", "X-Test: 1")
+        Program.Check(u != null && WebSocket.Subprotocol(u) == "ocpp2.0.1" && !WebSocket.IsTls(u), "ConnectUrl ws://")
+        if (u != null) {
+            WebSocket.SendText(u, "info")
+            Program.Check(WebSocket.ReceiveText(u) == "ocpp2.0.1|/x?y=1|", "ConnectUrl path + query")
+            WebSocket.Close(u)
+        }
+
+        // ── wss:// ──
+        let s = WebSocket.ConnectTls("localhost", tport, "/ocpp/CP3", "ocpp2.0.1", "", ca, "", "")
+        Program.Check(s != null && WebSocket.IsTls(s), "wss connected (CA file, host checked)")
+        if (s != null) {
+            WebSocket.SendText(s, "hello over tls")
+            Program.Check(WebSocket.ReceiveTextTimeout(s, 2000) == "hello over tls", "wss echo")
+            WebSocket.SendText(s, "info")
+            Program.Check(WebSocket.ReceiveText(s) == "ocpp2.0.1|/ocpp/CP3|", "wss: no client certificate sent")
+            WebSocket.Close(s)
+        }
+        let m = WebSocket.ConnectTls("localhost", tport, "/ocpp/CP-TLS", "ocpp2.0.1", "", ca, cert, key)
+        if (m != null) {
+            WebSocket.SendText(m, "info")
+            Program.Check(WebSocket.ReceiveText(m) == "ocpp2.0.1|/ocpp/CP-TLS|CP-TLS", "wss with a client certificate (CN seen)")
+            WebSocket.Close(m)
+        } else {
+            Program.Check(false, "wss with a client certificate (CN seen)")
+        }
+        // the certificate names "localhost" only: an IP must be refused
+        let wrongHost = WebSocket.ConnectTls("127.0.0.1", tport, "/", "", "", ca, "", "")
+        Program.Check(wrongHost == null && WebSocket.LastStatus() == 0, "wss: certificate not valid for the host -> refused")
+        // a CA that did not sign the server certificate
+        let wrongCa = WebSocket.ConnectTls("localhost", tport, "/", "", "", cert, "", "")
+        Program.Check(wrongCa == null, "wss: unknown CA -> refused")
+    }
+}
