@@ -41,6 +41,12 @@
 #ifndef _WIN32
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
+#endif
+/* v0.2.0: a write to a connection the server has closed fails with
+ * EPIPE instead of killing the process with SIGPIPE. */
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
 #endif
 #ifndef AMALGAME_HAS_OPENSSL
 /* No OpenSSL: wss:// connections fail at connect time; these stand-ins
@@ -195,7 +201,7 @@ typedef struct AmalgameWebSocket {
 static inline int _amws_send_all(int fd, const uint8_t* buf, size_t len) {
     size_t sent = 0;
     while (sent < len) {
-        ssize_t n = send(fd, (const char*)(buf + sent), (int)(len - sent), 0);
+        ssize_t n = send(fd, (const char*)(buf + sent), (int)(len - sent), MSG_NOSIGNAL);
         if (n <= 0) { return 0; }
         sent += (size_t) n;
     }
@@ -318,7 +324,7 @@ static inline int _amws_x_send_all(AmalgameWebSocket* ws, const uint8_t* buf, si
     if (!e || !e->ssl) {               /* plain: like _amws_send_all, EINTR retried */
         size_t done = 0;
         while (done < len) {
-            ssize_t n = send(ws->_fd, (const char*)(buf + done), (int)(len - done), 0);
+            ssize_t n = send(ws->_fd, (const char*)(buf + done), (int)(len - done), MSG_NOSIGNAL);
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return 0;
             done += (size_t) n;
@@ -479,6 +485,15 @@ static inline AmalgameWebSocket* _amws_connect_ex(code_string host, i64 port, co
     _amws_ext* e = _amws_ext_add(ws, tc->_fd);
     if (use_tls) {
 #ifdef AMALGAME_HAS_OPENSSL
+#ifndef _WIN32
+        /* OpenSSL writes with write(2): a closed peer would raise SIGPIPE.
+         * Ignore it (as amalgame-net-http's servers do) unless the
+         * program installed its own handler. */
+        {
+            struct sigaction cur;
+            if (sigaction(SIGPIPE, NULL, &cur) == 0 && cur.sa_handler == SIG_DFL) signal(SIGPIPE, SIG_IGN);
+        }
+#endif
         AmalgameTlsConfig* cfg = Amalgame_Tls_TlsConfig_Default();
         if (ca_file && ca_file[0]) cfg->CaBundlePath = ca_file;
         if (cert_file && cert_file[0]) {

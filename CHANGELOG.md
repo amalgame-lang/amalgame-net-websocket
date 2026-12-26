@@ -16,10 +16,15 @@
 - `WebSocket.ConnectUrl(url, protocols, headers)` for `ws://` and `wss://`.
 - `WebSocket.ReceiveTextTimeout(ws, ms)` / `WebSocket.TimedOut(ws)`.
 - `WebSocket.CloseWithCode(ws, code, reason)`.
+- `[stdlib.functions]` table in the manifest, so `AmalgameWebSocket` can be
+  the type of a field or parameter in Amalgame code.
 - A frame is written in one call, so concurrent `SendText` calls on one
   connection do not interleave.
 - Reads and writes are restarted after `EINTR` (the GC's stop-the-world
-  signals).
+  signals). A write to a connection the server closed fails instead of
+  killing the process: `MSG_NOSIGNAL` on plain sockets; for `wss://`,
+  SIGPIPE is ignored at the first TLS connection unless the program set
+  its own handler (OpenSSL writes with write(2)).
 - The manifest declares `amalgame-tls >= 0.3.7` and links `ssl`, `crypto`;
   amc 0.8.39+ is required (0.9.x for the test script).
 - Tests: `tests/run_tests.sh` builds with `amc build` and runs the client

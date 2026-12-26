@@ -32,3 +32,26 @@ class     = "WebSocket"
 header    = "runtime/Amalgame_WebSocket.h"
 namespace = "Amalgame.Net.WebSocket"
 libs      = ["ssl", "crypto"]
+
+# v0.2.0: return types, so that `AmalgameWebSocket` can be the type of a
+# field, a parameter or a lambda parameter in Amalgame code (amc learns
+# the opaque C types of a package from this table).
+[stdlib.functions]
+WebSocket_Connect            = { returns = "AmalgameWebSocket*" }
+WebSocket_ConnectEx          = { returns = "AmalgameWebSocket*" }
+WebSocket_ConnectTls         = { returns = "AmalgameWebSocket*" }
+WebSocket_ConnectUrl         = { returns = "AmalgameWebSocket*" }
+WebSocket_AcceptKey          = { returns = "code_string" }
+WebSocket_BasicAuthHeader    = { returns = "code_string" }
+WebSocket_LastStatus         = { returns = "i64" }
+WebSocket_SendText           = { returns = "code_bool" }
+WebSocket_ReceiveText        = { returns = "code_string" }
+WebSocket_ReceiveTextTimeout = { returns = "code_string" }
+WebSocket_TimedOut           = { returns = "code_bool" }
+WebSocket_Subprotocol        = { returns = "code_string" }
+WebSocket_IsTls              = { returns = "code_bool" }
+WebSocket_IsConnected        = { returns = "code_bool" }
+WebSocket_GetHost            = { returns = "code_string" }
+WebSocket_GetPort            = { returns = "i64" }
+WebSocket_Close              = { returns = "void" }
+WebSocket_CloseWithCode      = { returns = "void" }
